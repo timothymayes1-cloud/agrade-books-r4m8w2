@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10243E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="A-Grade Jobs">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="sub-manifest.json">
+<title>A-Grade Jobs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700;800&family=Graduate&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<style>
+:root{--navy:#10243E;--yellow:#FFC629;--red:#C4261D;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80;--green:#2f8f4e}
+*{box-sizing:border-box}
+body{margin:0;font-family:Barlow,Arial,sans-serif;background:var(--mist);color:var(--navy);font-size:16px;padding-bottom:40px}
+header{background:var(--navy);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:3}
+.badge{width:34px;height:34px;color:var(--yellow);border:3px solid var(--yellow);border-radius:7px;display:grid;place-items:center;font-family:Graduate,Georgia,serif;font-size:21px}
+.wm{font-family:Graduate,Georgia,serif;font-size:14px;line-height:1}.wm span{display:block;color:var(--yellow)}
+header .r{margin-left:auto;text-align:right;font-size:13px;color:#cfdbea}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;text-transform:uppercase;margin:0 0 8px}
+main{padding:14px;max-width:640px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:14px}
+.when{font-family:"Barlow Condensed";font-weight:800;font-size:15px;text-transform:uppercase;letter-spacing:1px;color:var(--soft)}
+.addr{font-size:20px;font-weight:700;margin:2px 0 6px}
+.pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:13px;font-weight:700;background:var(--mist);color:var(--soft)}
+.pill.g{background:#dff2e5;color:var(--green)}.pill.r{background:#fbe2e0;color:var(--red)}.pill.y{background:#fff3cf;color:#8a6500}
+.btn{display:block;width:100%;text-align:center;border:0;border-radius:8px;padding:14px;font-family:"Barlow Condensed";font-weight:800;font-size:19px;text-transform:uppercase;letter-spacing:.5px;background:var(--navy);color:#fff;cursor:pointer;text-decoration:none;margin-top:10px}
+.btn.y{background:var(--yellow);color:var(--navy)}.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.muted{color:var(--soft);font-size:14px}
+.scope{white-space:pre-wrap;background:var(--mist);border-radius:6px;padding:8px;font-size:15px;margin:6px 0}
+.price{font-family:"Barlow Condensed";font-weight:800;font-size:24px}
+.res{margin-top:10px;padding:10px;border-radius:6px;font-weight:600}
+.res.ok{background:#dff2e5;color:var(--green)}.res.bad{background:#fbe2e0;color:var(--red)}.res.wait{background:#fff3cf;color:#8a6500}
+.warn{background:var(--red);color:#fff;padding:10px 14px;font-weight:600}
+details summary{cursor:pointer;font-weight:700;margin:16px 0 8px}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<header><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div><div class="r" id="who"></div></header>
+<div id="warn"></div>
+<main id="app"><p class="muted">Loading...</p></main>
+<script>
+/* A-Grade Jobs: the subcontractor's phone app. A sub only sees jobs assigned to their own link. */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+(+n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>new Date().toLocaleDateString('en-CA');
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():'id'+Date.now()+Math.random().toString(16).slice(2));
+const fmtDist=m=>m===null||m===undefined?'no location':m<1000?Math.round(m*3.281)+' ft':(m/1609).toFixed(1)+' mi';
+function when(d){if(!d)return 'Date to be set';const t=today(),x=new Date(d+'T12:00');const tm=new Date();tm.setDate(tm.getDate()+1);
+  if(d===t)return 'Today';if(d===tm.toLocaleDateString('en-CA'))return 'Tomorrow';return x.toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric'})}
+const STATUS={scheduled:['New job','y'],accepted:['Accepted',''],submitted:['Photos sent: waiting on A-Grade','y'],rejected:['Redo photos','r'],approved:['Approved for payment','g'],paid:['Paid','g']};
+
+/* token: keep it in the link so "Add to Home Screen" keeps it too */
+let TOKEN=(location.hash.match(/t=([0-9a-f-]{20,})/i)||[])[1]||localStorage.getItem('agb_sub_token');
+if(TOKEN){localStorage.setItem('agb_sub_token',TOKEN);if(!location.hash.includes(TOKEN))history.replaceState(null,'','#t='+TOKEN)}
+
+/* backend: Supabase, or the Books demo data in this browser */
+const CFG=window.AGB_CONFIG&&AGB_CONFIG.url&&AGB_CONFIG.key?AGB_CONFIG:null;
+const sb=CFG&&window.supabase?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false}}):null;
+function distM(a,b,c,d){if([a,b,c,d].some(x=>x===null||x===undefined))return null;const R=6371000,t=x=>x*Math.PI/180;const h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+const Demo={
+  load(){return JSON.parse(localStorage.getItem('agb_demo')||'null')},save(d){localStorage.setItem('agb_demo',JSON.stringify(d))},
+  get(){const d=this.load();if(!d)return null;const v=(d.vendors||[]).find(x=>x.portal_token===TOKEN&&!x.archived);if(!v)return null;
+    const jobs=(d.jobs||[]).filter(j=>j.vendor_id===v.id&&!j.archived&&j.status!=='canceled').map(j=>{const b=(d.bills||[]).find(b=>b.id===j.bill_id);
+      return {...j,status:j.status==='approved'&&b?.status==='paid'?'paid':j.status,photos:(d.photos||[]).filter(p=>p.job_id===j.id&&!p.archived).map(p=>({kind:p.kind,passed:p.passed,distance_m:p.distance_m==null?null:Math.round(p.distance_m),created_at:p.created_at,source:p.source}))}});
+    jobs.sort((a,b)=>(a.scheduled_date||'9').localeCompare(b.scheduled_date||'9'));
+    return {name:v.name,kinds:(d.settings&&d.settings.photo_kinds)||'After',jobs}},
+  accept(id){const d=this.load();const j=d.jobs.find(x=>x.id===id);if(j&&j.status==='scheduled')j.status='accepted';this.save(d)},
+  add(id,kind,path,pos,ex){const d=this.load();const j=d.jobs.find(x=>x.id===id);
+    const d1=pos?distM(j.lat,j.lng,pos.lat,pos.lng):null,d2=ex?distM(j.lat,j.lng,ex.lat,ex.lng):null;const dd=[d1,d2].filter(x=>x!==null).sort((a,b)=>a-b)[0]??null;const ok=dd===null?null:dd<=200;
+    d.photos=d.photos||[];d.photos.push({id:uid(),created_at:new Date().toISOString(),archived:false,job_id:id,kind,path,lat:pos?.lat??null,lng:pos?.lng??null,accuracy:pos?.acc??null,exif_lat:ex?.lat??null,exif_lng:ex?.lng??null,distance_m:dd,passed:ok,source:'sub',marketing:false});
+    if(ok){j.status='submitted';j.reject_note=null}this.save(d);return {passed:ok,distance_m:dd==null?null:Math.round(dd)}}
+};
+async function apiGet(){if(sb){const {data,error}=await sb.rpc('portal_get',{p_token:TOKEN});if(error)throw error;return data}return Demo.get()}
+async function apiAccept(id){if(sb){const {error}=await sb.rpc('portal_accept',{p_token:TOKEN,p_job:id});if(error)throw error}else Demo.accept(id)}
+
+/* photo helpers */
+function getPos(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>res(null),{enableHighAccuracy:true,timeout:20000,maximumAge:30000})})}
+function exifGps(buf){
+  try{const v=new DataView(buf);if(v.getUint16(0)!==0xFFD8)return null;let o=2;
+    while(o<v.byteLength-4){const m=v.getUint16(o);const len=v.getUint16(o+2);
+      if(m===0xFFE1&&v.getUint32(o+4)===0x45786966){const t=o+10,le=v.getUint16(t)===0x4949;const u16=p=>v.getUint16(p,le),u32=p=>v.getUint32(p,le);
+        const ifd0=t+u32(t+4);let gps=0;for(let i=0,n=u16(ifd0);i<n;i++){const e=ifd0+2+i*12;if(u16(e)===0x8825)gps=t+u32(e+8)}
+        if(!gps)return null;const tags={};for(let i=0,n=u16(gps);i<n;i++){const e=gps+2+i*12,tag=u16(e);
+          if(tag===1||tag===3)tags[tag]=String.fromCharCode(v.getUint8(e+8));
+          if(tag===2||tag===4){const p=t+u32(e+8);const r=k=>u32(p+k*8)/u32(p+k*8+4);tags[tag]=r(0)+r(1)/60+r(2)/3600}}
+        if(tags[2]===undefined||tags[4]===undefined)return null;
+        return {lat:tags[1]==='S'?-tags[2]:tags[2],lng:tags[3]==='W'?-tags[4]:tags[4]}}
+      if((m&0xFF00)!==0xFF00)break;o+=2+len}}catch(e){}
+  return null;
+}
+async function shrinkPhoto(file,max,q){
+  let img;try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file)})}
+  const sc=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+}
+const blobToDataUrl=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+
+/* screens */
+let DATA=null,POS={},RES={};
+async function load(){
+  if(!TOKEN){$('#app').innerHTML=`<div class="card"><h2>A-Grade Jobs</h2><p>Open the link A-Grade Gutters texted you. It's your personal link to your jobs.</p></div>`;return}
+  try{DATA=await apiGet()}catch(e){$('#app').innerHTML=`<div class="card"><h2>Can't load jobs</h2><p class="muted">${esc(e.message)}</p><button class="btn" onclick="load()">Try again</button></div>`;return}
+  if(!DATA){$('#app').innerHTML=`<div class="card"><h2>Link not active</h2><p>This link isn't active. Text A-Grade Gutters at 321-890-5152 for a new one.</p></div>`;return}
+  render();
+}
+function render(){
+  $('#who').innerHTML=esc(DATA.name)+'<br><a style="color:#FFC629" href="#" onclick="load();return false">Refresh</a>';
+  const kinds=String(DATA.kinds||'After').split(',').map(s=>s.trim()).filter(Boolean);
+  const open=DATA.jobs.filter(j=>!['approved','paid'].includes(j.status)),done=DATA.jobs.filter(j=>['approved','paid'].includes(j.status));
+  const card=j=>{const [sl,sc]=STATUS[j.status]||[j.status,''];const isOpen=!['approved','paid','submitted'].includes(j.status)||j.status==='submitted';
+    const last=k=>j.photos.filter(p=>p.kind===k).slice(-1)[0];
+    return `<div class="card">
+    <div class="when">${when(j.scheduled_date)}</div>
+    <div class="addr">${esc(j.address||'')}</div>
+    <span class="pill ${sc}">${sl}</span>
+    ${j.reject_note&&j.status==='rejected'?`<div class="res bad">A-Grade says: ${esc(j.reject_note)}</div>`:''}
+    ${j.scope?`<div class="scope">${esc(j.scope)}</div>`:''}
+    ${j.notes?`<div class="muted"><b>Notes:</b> ${esc(j.notes)}</div>`:''}
+    <div class="row" style="align-items:center;margin-top:6px"><div><span class="muted">Your pay</span><div class="price">${money(j.sub_price)}</div></div>
+      ${j.address?`<a class="btn ghost" style="margin:0" target="_blank" href="https://maps.google.com/?daddr=${encodeURIComponent(j.address)}">Directions</a>`:''}</div>
+    ${j.status==='scheduled'?`<button class="btn" onclick="accept('${j.id}')">Accept job</button>`:''}
+    ${!['approved','paid'].includes(j.status)?kinds.map(k=>{const p=last(k);return `
+      <label class="btn y" onclick="POS['${j.id}']=getPos()">${p?'Retake':'Take'} ${esc(k)} photo<input type="file" accept="image/*" capture="environment" onchange="snap('${j.id}','${esc(k)}',this.files[0],'${j.upload_key}')"></label>
+      ${p&&p.source==='owner'?`<div class="res ok">${esc(k)} photo: ✓ taken by A-Grade</div>`:p?`<div class="res ${p.passed?'ok':p.passed===false?'bad':'wait'}">${esc(k)} photo: ${p.passed?`✓ sent (${fmtDist(p.distance_m)} from the address)`:p.passed===false?`✗ taken ${fmtDist(p.distance_m)} from the address. Take it at the job.`:'sent, location not checked'}</div>`:''}`}).join(''):''}
+    <div id="res-${j.id}">${RES[j.id]||''}</div>
+    </div>`};
+  $('#app').innerHTML=(open.length?open.map(card).join(''):`<div class="card"><h2>No open jobs</h2><p class="muted">New jobs from A-Grade show up here.</p></div>`)+
+    (done.length?`<details><summary>Done (${done.length})</summary>${done.map(card).join('')}</details>`:'')+
+    `<p class="muted" style="text-align:center">Tip: add this page to your home screen.<br>iPhone: Share → Add to Home Screen. Android: ⋮ → Add to Home screen.</p>`;
+}
+async function accept(id){try{await apiAccept(id);await load()}catch(e){alertBox(id,e.message,'bad')}}
+function alertBox(id,msg,cls){RES[id]=`<div class="res ${cls}">${esc(msg)}</div>`;const el=document.getElementById('res-'+id);if(el)el.innerHTML=RES[id]}
+async function snap(id,kind,file,key){
+  if(!file)return;
+  alertBox(id,'Checking location and sending photo...','wait');
+  try{
+    const buf=await file.arrayBuffer();const ex=exifGps(buf);
+    let pos=await (POS[id]||getPos());if(!pos)pos=await getPos();
+    if(!pos&&!ex){alertBox(id,'Location is off. Turn on Location for this browser (Settings → Privacy → Location), then take the photo again.','bad');return}
+    let res;
+    if(sb){
+      const blob=await shrinkPhoto(file,2000,.85);const path=`${key}/${uid()}.jpg`;
+      const up=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(up.error)throw up.error;
+      const r=await sb.rpc('portal_add_photo',{p_token:TOKEN,p_job:id,p_kind:kind,p_path:path,p_lat:pos?.lat??null,p_lng:pos?.lng??null,p_acc:pos?.acc??null,p_exif_lat:ex?.lat??null,p_exif_lng:ex?.lng??null});
+      if(r.error)throw r.error;res=r.data;
+    }else{res=Demo.add(id,kind,await blobToDataUrl(await shrinkPhoto(file,700,.6)),pos,ex)}
+    RES[id]=res.passed?`<div class="res ok">✓ Got it. Photo taken ${fmtDist(res.distance_m)} from the address. A-Grade will review and approve your pay.</div>`
+      :res.passed===false?`<div class="res bad">✗ This photo was taken ${fmtDist(res.distance_m)} from the job address. Take it while you're at the house.</div>`
+      :`<div class="res wait">Photo sent. A-Grade will check it.</div>`;
+    await load();
+  }catch(e){alertBox(id,'Could not send: '+e.message,'bad')}
+}
+if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{$('#warn').innerHTML=p.state==='denied'?'<div class="warn">Location is blocked. Photos must include location. Turn it on in your phone settings for this browser.</div>':''};f();p.onchange=f}).catch(()=>{});
+load();
+</script>
+</body>
+</html>
