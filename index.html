@@ -126,7 +126,7 @@ label.f input:not([type=checkbox]),label.f select,label.f textarea{display:block
    A-Grade Books - bare-bones finances for A-Grade Gutters
    Data: Supabase (or "demo mode" in this browser only).
    ========================================================= */
-const TABLES=['clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos'];
+const TABLES=['clients','price_items','documents','accounts','vendors','bills','payments','transactions','rules','time_entries','owner_pay','contributions','jobs','photos','requests'];
 const OWNERS=['Tim','Jacob'];
 const INCOME_CATS=['Gutter Income','Other Income'];
 const EXPENSE_CATS=['Materials','Subcontractors','Fuel','Vehicle & Truck','Tools & Equipment','Insurance','Marketing & Ads','Software & Subscriptions','Phone & Internet','Office & Supplies','Licenses & Permits','Bank & Card Fees','Meals','Professional Fees','Affiliate Referral Fees','Other Expense'];
@@ -140,7 +140,7 @@ const DEFAULT_SET={
   invoice_terms:'Payment is due by the due date shown above.',
   warranty:'5-year workmanship warranty. Every job is inspected and graded before we leave, with photos.',
   pay_instructions:'',
-  estimate_valid_days:30,invoice_due_days:15,sub_pay_days:7,photo_kinds:'After',tax_pct:25,pay_rate:35,market_rate:50,time_mult:2,cash_mult:4
+  pay_link:'',review_url:'',estimate_valid_days:30,invoice_due_days:15,sub_pay_days:7,photo_kinds:'After',tax_pct:25,pay_rate:35,market_rate:50,time_mult:2,cash_mult:4
 };
 const LS_CFG='agb_cfg',LS_DEMO='agb_demo';
 
@@ -177,6 +177,7 @@ async function loadAll(){
     let d=JSON.parse(localStorage.getItem(LS_DEMO)||'null');
     if(!d)d=demoSeed();
     TABLES.forEach(t=>S[t]=(d[t]||[]).filter(r=>!r.archived));
+    S.documents.forEach(x=>{if(!x.share_token)x.share_token=uid()});
     SET={...DEFAULT_SET,...(d.settings||{})};
     saveDemo();
   }
@@ -190,7 +191,7 @@ function demoSeed(){
 }
 async function ins(t,row){
   if(MODE==='supabase'){const {data,error}=await sb.from(t).insert(row).select().single();if(error)throw error;S[t].push(data);return data}
-  const r={id:uid(),created_at:new Date().toISOString(),archived:false,...row};S[t].push(r);saveDemo();return r;
+  const r={id:uid(),created_at:new Date().toISOString(),archived:false,...(t==='documents'?{share_token:uid()}:{}),...row};S[t].push(r);saveDemo();return r;
 }
 async function insMany(t,rows){
   if(!rows.length)return [];
@@ -274,7 +275,7 @@ function ownerStats(o){
 function pie(){const st=OWNERS.map(o=>({o,...ownerStats(o)}));const tot=sum(st,s=>s.slices);st.forEach(s=>s.pct=tot?s.slices/tot:1/OWNERS.length);return st}
 
 /* ---------- shell & routing ---------- */
-const NAV=[['home','Home'],['jobs','Jobs'],['estimates','Estimates'],['invoices','Invoices'],['clients','Clients'],['bills','Bills & Subs'],['money','Bank & Card'],['owners','Owners'],['reports','Reports'],['photos','Photos'],['settings','Settings']];
+const NAV=[['home','Home'],['followups','Follow-ups'],['jobs','Jobs'],['estimates','Estimates'],['invoices','Invoices'],['clients','Clients'],['bills','Bills & Subs'],['money','Bank & Card'],['owners','Owners'],['reports','Reports'],['photos','Photos'],['settings','Settings']];
 function shell(active,body){
   $('#root').innerHTML=`${MODE==='demo'?'<div class="banner">Demo mode: data is saved in this browser only. Connect Supabase in Settings.</div>':''}
   <header class="top"><a class="brand" href="#home"><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div></a>
@@ -286,7 +287,7 @@ function route(){
   if(!MODE)return;
   const parts=(location.hash.slice(1)||'home').split('/');
   const p=parts[0];
-  const pages={home:pageHome,estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos};
+  const pages={home:pageHome,estimates:()=>pageDocs('estimate'),invoices:()=>pageDocs('invoice'),clients:pageClients,bills:pageBills,money:pageMoney,owners:pageOwners,reports:pageReports,settings:pageSettings,doc:()=>pageDoc(parts[1],parts[2]),jobs:pageJobs,job:()=>pageJob(parts[1]),photos:pagePhotos,followups:pageFollowups};
   (pages[p]||pageHome)();
   window.scrollTo(0,0);
 }
@@ -341,13 +342,16 @@ function pageHome(){
   </div>
   <div class="two">
    <div class="card"><h3>Needs attention</h3>
+    ${S.requests.filter(r=>r.status==='new').length?`<p><a href="#followups"><b>${S.requests.filter(r=>r.status==='new').length} new booking request${S.requests.filter(r=>r.status==='new').length===1?'':'s'}</b></a></p>`:''}
+    ${S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&d.approved_at&&!S.jobs.some(j=>j.document_id===d.id)).map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: <b>approved online, schedule the job</b></p>`).join('')}
+    ${followups().length?`<p><a href="#followups">${followups().length} message${followups().length===1?'':'s'} to send</a> (reminders, follow-ups, reviews)</p>`:''}
     ${S.jobs.filter(j=>j.status==='submitted').map(j=>`<p><a href="#job/${j.id}">Job ${esc(clientName(j.client_id)||j.address)}</a>: <b>photos in, approve the sub</b></p>`).join('')}
     ${S.jobs.filter(j=>j.scheduled_date===today()).map(j=>`<p>Today: <a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a> (${esc(byId('vendors',j.vendor_id)?.name||'no sub')})</p>`).join('')}
     ${unc?`<p><a href="#money">${unc} bank/card line${unc===1?'':'s'} to categorize</a></p>`:''}
     ${overdue.map(d=>`<p><a href="#doc/${d.id}">Invoice #${d.number}</a> ${esc(clientName(d.client_id))}: <b class="neg">${money(docTotals(d).bal)} overdue</b> since ${fmtDate(d.due_date)}</p>`).join('')}
     ${waiting.map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))}: waiting on client (${money(docTotals(d).total)})</p>`).join('')}
     ${openBills.slice(0,6).map(b=>`<p>Bill: ${esc(byId('vendors',b.vendor_id)?.name||'')} ${money(b.amount)} due ${fmtDate(b.due_date)||'(no date)'} ${b.due_date&&b.due_date<today()?'<b class="neg">late</b>':''}</p>`).join('')}
-    ${!unc&&!overdue.length&&!waiting.length&&!openBills.length&&!S.jobs.some(j=>j.status==='submitted')?'<p class="muted">Nothing waiting. Nice.</p>':''}
+    ${!unc&&!overdue.length&&!waiting.length&&!openBills.length&&!S.jobs.some(j=>j.status==='submitted')&&!followups().length&&!S.requests.some(r=>r.status==='new')&&!S.documents.some(d=>d.kind==='estimate'&&d.status==='approved'&&d.approved_at&&!S.jobs.some(j=>j.document_id===d.id))?'<p class="muted">Nothing waiting. Nice.</p>':''}
    </div>
    <div class="card"><h3>Owners this month</h3>
     <table><tr><th></th><th class="r">Hours (month)</th><th class="r">Hourly pay owed</th><th class="r">Pie share</th></tr>
@@ -395,7 +399,7 @@ function renderDoc(){
    <div class="row">
     <button class="btn y" onclick="saveDoc()">Save</button>
     <button class="btn ghost" onclick="previewDoc()">Preview / PDF</button>
-    ${d.id?`<button class="btn ghost" onclick="emailDoc()">Email</button>`:''}
+    ${d.id?`<button class="btn ghost" onclick="emailDoc()">Email</button><button class="btn ghost" onclick="textDoc()">Text</button><button class="btn ghost" onclick="copyText(docLink(DOC))">Copy client link</button><a class="btn ghost" target="_blank" href="${docLink(d)}">Client view</a>`:''}
     ${d.id&&!inv?`<button class="btn" onclick="toInvoice()">Make invoice</button>`:''}
     ${d.id?(()=>{const jb=S.jobs.find(x=>x.document_id===d.id);return jb?`<a class="btn ghost" href="#job/${jb.id}">Open job</a>`:`<button class="btn ghost" onclick="newJob(null,'${d.id}')">Schedule job</button>`})():''}
     ${d.id&&inv?`<button class="btn" onclick="payForm()">Record payment</button>`:''}
@@ -426,12 +430,14 @@ function renderDoc(){
    <div class="row" style="margin-top:10px"><select onchange="addItem(this.value)">${opts([...S.price_items].sort((a,b)=>(a.sort||0)-(b.sort||0)).map(p=>[p.id,`${p.name} (${money(p.price)}/${p.unit||'each'})`]),'','+ Add from price list')}</select>
     <button class="btn sm ghost" onclick="DOC.items.push({desc:'',qty:1,unit:'each',price:0});renderDoc()">+ Blank line</button></div>
    <div class="row" style="align-items:flex-start;margin-top:14px">
-    <div style="flex:1;min-width:260px"><label class="f">Notes for the client <textarea oninput="DOC.notes=this.value">${esc(d.notes||'')}</textarea></label></div>
+    <div style="flex:1;min-width:260px"><label class="f">Notes for the client <textarea oninput="DOC.notes=this.value">${esc(d.notes||'')}</textarea></label>
+     <label class="f">Pay link for this ${inv?'invoice':'deposit'} (optional; blank uses the one in Settings) <input value="${esc(d.pay_url||'')}" oninput="DOC.pay_url=this.value" placeholder="https://buy.stripe.com/..."></label></div>
     <div class="tot" id="tot"></div>
    </div>
   </div>
   ${inv&&d.id?`<div class="card"><h3>Payments</h3><table><tr><th>Date</th><th>Method</th><th class="r">Amount</th><th>Bank match</th><th></th></tr>
    ${pays.map(p=>`<tr><td>${fmtDate(p.pay_date)}</td><td>${esc(p.method||'')}</td><td class="r mono">${money(p.amount)}</td><td>${p.transaction_id?'<span class="pill paid">matched</span>':'<span class="muted">not yet</span>'}</td><td><button class="btn sm red" onclick="doArchive('payments','${p.id}','payment')">Archive</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">No payments yet.</td></tr>'}</table></div>`:''}
+  ${d.id?`<p class="muted">${d.viewed_at?'Client opened the link '+fmtDate(d.viewed_at.slice(0,10))+'.':'Client has not opened the link yet.'}${d.approved_at?` ${d.status==='declined'?'Declined':'Approved'} online${d.approved_name?' by <b>'+esc(d.approved_name)+'</b>':''} on ${fmtDate(d.approved_at.slice(0,10))}.`:''}${d.client_note?` Client note: <i>${esc(d.client_note)}</i>`:''}</p>`:''}
   ${d.estimate_id?`<p class="muted">Made from <a href="#doc/${d.estimate_id}">estimate #${byId('documents',d.estimate_id)?.number||''}</a></p>`:''}
   `);
   docRecalc();
@@ -459,7 +465,7 @@ async function saveDoc(silent){
   const d=DOC;
   if(!d.client_id){toast('Pick a client first',true);return false}
   const row={kind:d.kind,number:+d.number,client_id:d.client_id,job_address:d.job_address,doc_date:d.doc_date||null,due_date:d.due_date||null,status:d.status,
-    items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),discount:num(d.discount),tax_rate:num(d.tax_rate),deposit:num(d.deposit),notes:d.notes,estimate_id:d.estimate_id||null};
+    items:d.items.map(i=>({desc:i.desc,qty:num(i.qty),unit:i.unit,price:num(i.price)})),discount:num(d.discount),tax_rate:num(d.tax_rate),deposit:num(d.deposit),notes:d.notes,estimate_id:d.estimate_id||null,pay_url:d.pay_url||null};
   try{
     if(d.id){await upd('documents',d.id,row);DOC=JSON.parse(JSON.stringify(byId('documents',d.id)));if(!silent)toast('Saved');renderDoc()}
     else{const r=await ins('documents',row);DOC=JSON.parse(JSON.stringify(r));if(!silent)toast('Saved');location.hash='doc/'+r.id}
@@ -531,12 +537,29 @@ async function printDoc(){
   $('#print').innerHTML=docSheet(d);
   setTimeout(()=>{window.print();document.title=old},300);
 }
-function emailDoc(){
-  const d=DOC,c=byId('clients',d.client_id)||{},t=docTotals(d),inv=d.kind==='invoice';
-  const subj=`A-Grade Gutters ${inv?'Invoice':'Estimate'} #${d.number}`;
-  const body=`Hi ${(c.name||'').split(' ')[0]},\n\nAttached is your ${inv?'invoice':'estimate'} #${d.number} for ${d.job_address||'your home'}.\n${inv?`Balance due: ${money(t.bal)} by ${fmtDate(d.due_date)}.`:`Total: ${money(t.total)}. Good until ${fmtDate(d.due_date)}.`}\n\nThanks,\nA-Grade Gutters\n${SET.phone}`;
-  toast('Save the PDF first (Preview / PDF), then attach it to the email.');
-  location.href=`mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+const docLink=d=>new URL('client.html',location.href).href+'#t='+d.share_token;
+const bookLink=()=>new URL('book.html',location.href).href;
+const firstName=c=>((c&&c.name)||'').split(' ')[0];
+const smsHref=(phone,body)=>{const d=String(phone||'').replace(/[^\d]/g,'');return `sms:${d.length===10?'+1'+d:d}?&body=${encodeURIComponent(body)}`};
+const mailHref=(to,subj,body)=>`mailto:${encodeURIComponent(to||'')}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+function docMsg(d,long){
+  const c=byId('clients',d.client_id)||{},t=docTotals(d),inv=d.kind==='invoice';
+  const line=inv?`Your A-Grade Gutters invoice #${d.number} is ready: ${money(t.bal)} due ${fmtDate(d.due_date)}. View and pay here: ${docLink(d)}`
+    :`Your A-Grade Gutters estimate #${d.number} is ready (${money(t.total)}). View and approve it here: ${docLink(d)}`;
+  return long?`Hi ${firstName(c)},\n\n${line}\n\nAny questions, just reply or text ${SET.phone}.\n\nThanks,\nA-Grade Gutters`:`Hi ${firstName(c)}, ${line.charAt(0).toLowerCase()+line.slice(1)}`;
+}
+async function markSent(){if(DOC.status==='draft'){try{await upd('documents',DOC.id,{status:'sent'});DOC.status='sent';renderDoc()}catch(e){}}}
+async function emailDoc(){
+  if(!await saveDoc(true))return;
+  const d=DOC,c=byId('clients',d.client_id)||{};
+  if(!c.email){toast('This client has no email. Use Text, or add an email.',true);return}
+  location.href=mailHref(c.email,`A-Grade Gutters ${d.kind==='invoice'?'Invoice':'Estimate'} #${d.number}`,docMsg(d,true));markSent();
+}
+async function textDoc(){
+  if(!await saveDoc(true))return;
+  const d=DOC,c=byId('clients',d.client_id)||{};
+  if(!c.phone){toast('This client has no phone number.',true);return}
+  location.href=smsHref(c.phone,docMsg(d));markSent();
 }
 
 /* ---------- CLIENTS ---------- */
@@ -863,7 +886,8 @@ function priceForm(p){
 }
 const SET_FIELDS=[
   ['Company',[['company','Company name'],['phone','Phone'],['email','Email'],['website','Website'],['address','Address (shown on estimates)']]],
-  ['Estimates & invoices',[['estimate_valid_days','Estimates good for (days)','number'],['invoice_due_days','Invoices due in (days)','number'],['estimate_terms','Estimate terms','textarea'],['invoice_terms','Invoice terms','textarea'],['pay_instructions','How to pay (shown on invoices)','textarea'],['warranty','Warranty','textarea']]],
+  ['Estimates & invoices',[['estimate_valid_days','Estimates good for (days)','number'],['invoice_due_days','Invoices due in (days)','number'],['estimate_terms','Estimate terms','textarea'],['invoice_terms','Invoice terms','textarea'],['pay_instructions','How to pay (shown on invoices)','textarea'],['pay_link','Online pay link (Stripe Payment Link, add later)'],['warranty','Warranty','textarea']]],
+  ['Client messages',[['review_url','Google review link (for review requests)']]],
   ['Jobs & subs',[['photo_kinds','Photos required from subs (comma list, e.g. After)'],['sub_pay_days','Pay subs within (days of approval)','number']]],
   ['Owners & taxes',[['tax_pct','Set aside for taxes (% of profit)','number'],['pay_rate','Hourly pay ($/hr)','number'],['market_rate','Market rate for pie slices ($/hr)','number'],['time_mult','Time multiplier','number'],['cash_mult','Cash multiplier','number']]]];
 async function saveSet(){
@@ -983,6 +1007,8 @@ function pageJob(id){
      <label class="f">Status<select id="j_status">${opts(Object.keys(JOB_STATUS).filter(k=>k!=='paid').map(k=>[k,JOB_STATUS[k]]),j.status)}</select></label></div>
     <div class="two"><label class="f">Subcontractor<select id="j_vendor_id">${opts(subs.map(x=>[x.id,x.name]),j.vendor_id,'Not assigned')}</select></label>
      <label class="f">Sub's price<input type="number" step="any" id="j_sub_price" value="${num(j.sub_price)}"></label></div>
+    <label class="f">Repeat visit<select id="j_repeat_months">${opts([['3','Every 3 months'],['6','Every 6 months'],['12','Every year']],j.repeat_months?String(j.repeat_months):'','One time')}</select></label>
+    ${j.next_job_id&&byId('jobs',j.next_job_id)?`<p class="muted">Next visit: <a href="#job/${j.next_job_id}">${fmtDate(byId('jobs',j.next_job_id).scheduled_date)}</a></p>`:j.repeat_months?'<p class="muted">The next visit is added to the calendar when you approve this job.</p>':''}
     <label class="f">Scope (the sub sees this)<textarea id="j_scope">${esc(j.scope||'')}</textarea></label>
     <label class="f">Notes for the sub (gate code, dog, etc.)<textarea id="j_notes">${esc(j.notes||'')}</textarea></label>
    </div></div>
@@ -1004,7 +1030,7 @@ function pageJob(id){
 async function saveJob(id,msg){
   const g=k=>document.getElementById('j_'+k)?.value;
   const j=byId('jobs',id);
-  const patch={client_id:g('client_id')||null,address:g('address'),document_id:g('document_id')||null,scheduled_date:g('scheduled_date')||null,status:g('status'),vendor_id:g('vendor_id')||null,sub_price:num(g('sub_price')),scope:g('scope'),notes:g('notes')};
+  const patch={client_id:g('client_id')||null,address:g('address'),document_id:g('document_id')||null,scheduled_date:g('scheduled_date')||null,status:g('status'),vendor_id:g('vendor_id')||null,sub_price:num(g('sub_price')),scope:g('scope'),notes:g('notes'),repeat_months:g('repeat_months')?+g('repeat_months'):null};
   const moved=patch.address!==j.address;
   try{await upd('jobs',id,patch);if(moved&&patch.address)await geocodeJob(id,true);if(msg){toast('Job saved');route()}}catch(e){toast(e.message,true)}
 }
@@ -1067,9 +1093,16 @@ async function approveJob(id){
     if(!bill)bill=await ins('bills',{vendor_id:j.vendor_id,bill_number:'Job '+(clientName(j.client_id)||j.address||'').slice(0,40),bill_date:today(),due_date:addDays(today(),num(SET.sub_pay_days)),amount:num(j.sub_price),category:'Subcontractors',status:'open',notes:'Job at '+(j.address||'')});
     await upd('jobs',id,{status:'approved',bill_id:bill.id,approved_at:new Date().toISOString(),reject_note:null});
     toast(`Approved. Bill for ${money(bill.amount)} added, due ${fmtDate(bill.due_date)}.`);
+    await makeNextVisit(id);
     route();
     if(ph.length&&!j.client_notified_at&&confirm('Email the client the finished photos now?'))emailClientPhotos(id);
   }catch(e){toast(e.message,true)}
+}
+async function makeNextVisit(id){
+  const j=byId('jobs',id);if(!j||!j.repeat_months||(j.next_job_id&&byId('jobs',j.next_job_id)))return;
+  const base=j.scheduled_date||today(),x=new Date(base+'T12:00');x.setMonth(x.getMonth()+(+j.repeat_months));
+  const n=await ins('jobs',{client_id:j.client_id,address:j.address,lat:j.lat,lng:j.lng,scope:j.scope,notes:j.notes,scheduled_date:x.toLocaleDateString('en-CA'),status:'scheduled',sub_price:num(j.sub_price),repeat_months:j.repeat_months,vendor_id:j.vendor_id,...(MODE==='demo'?{upload_key:uid()}:{})});
+  await upd('jobs',id,{next_job_id:n.id});toast('Next visit added for '+fmtDate(n.scheduled_date));
 }
 async function rejectJob(id){const n=prompt('What does the sub need to redo? (they will see this)');if(n===null)return;try{await upd('jobs',id,{status:'rejected',reject_note:n});toast('Sent back to the sub');route()}catch(e){toast(e.message,true)}}
 async function emailClientPhotos(id){
@@ -1090,6 +1123,67 @@ function pagePhotos(){
 }
 async function downloadPhoto(pid){const p=byId('photos',pid),u=(await photoUrls([p.path]))[p.path];if(!u)return;const b=await (await fetch(u)).blob();const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`A-Grade job ${(byId('jobs',p.job_id)?.address||'').replace(/[^\w]+/g,'-')}-${pid.slice(0,6)}.jpg`;a.click()}
 
+
+
+/* ---------- FOLLOW-UPS: booking requests, reminders, review requests ---------- */
+const daysAgo=iso=>iso?(Date.now()-new Date(iso).getTime())/864e5:999;
+function followups(){
+  const out=[],tmr=addDays(today(),1);
+  S.jobs.filter(j=>j.scheduled_date&&j.scheduled_date>=today()&&j.scheduled_date<=tmr&&!j.reminder_sent_at&&!['approved','canceled'].includes(j.status)&&byId('clients',j.client_id)).forEach(j=>{
+    const c=byId('clients',j.client_id);const day=j.scheduled_date===today()?'today':'tomorrow';
+    out.push({kind:'Visit reminder',t:'jobs',id:j.id,f:'reminder_sent_at',c,what:`${esc(c.name)}: job ${day} at ${esc(j.address||'')}`,href:'#job/'+j.id,
+      subj:'A-Grade Gutters: see you '+day,msg:`Hi ${firstName(c)}, this is A-Grade Gutters. Reminder: we'll be at ${j.address||'your home'} ${day} (${fmtDate(j.scheduled_date)}). Text back with any questions or a gate code. Thank you!`})});
+  S.documents.filter(d=>d.kind==='estimate'&&d.status==='sent'&&daysAgo(d.doc_date+'T12:00')>=3&&daysAgo(d.reminded_at)>=4).forEach(d=>{
+    const c=byId('clients',d.client_id);if(!c)return;
+    out.push({kind:'Estimate follow-up',t:'documents',id:d.id,f:'reminded_at',c,what:`${esc(c.name)}: estimate #${d.number} ${money(docTotals(d).total)}, sent ${fmtDate(d.doc_date)}${d.viewed_at?', opened':', not opened yet'}`,href:'#doc/'+d.id,
+      subj:`Your A-Grade Gutters estimate #${d.number}`,msg:`Hi ${firstName(c)}, checking in on your gutter estimate #${d.number} (${money(docTotals(d).total)}). You can view and approve it here: ${docLink(d)} Any questions, just text back. - A-Grade Gutters`})});
+  S.documents.filter(d=>d.kind==='invoice'&&docStatus(d)==='overdue'&&daysAgo(d.reminded_at)>=7).forEach(d=>{
+    const c=byId('clients',d.client_id);if(!c)return;
+    out.push({kind:'Payment reminder',t:'documents',id:d.id,f:'reminded_at',c,what:`${esc(c.name)}: invoice #${d.number} ${money(docTotals(d).bal)} overdue since ${fmtDate(d.due_date)}`,href:'#doc/'+d.id,
+      subj:`Invoice #${d.number} reminder - A-Grade Gutters`,msg:`Hi ${firstName(c)}, a friendly reminder that invoice #${d.number} for ${money(docTotals(d).bal)} was due ${fmtDate(d.due_date)}. View and pay here: ${docLink(d)} Thank you! - A-Grade Gutters`})});
+  if(SET.review_url)S.jobs.filter(j=>j.status==='approved'&&!j.review_requested_at&&daysAgo(j.approved_at)<=30&&byId('clients',j.client_id)).forEach(j=>{
+    const c=byId('clients',j.client_id);
+    out.push({kind:'Review request',t:'jobs',id:j.id,f:'review_requested_at',c,what:`${esc(c.name)}: job at ${esc(j.address||'')} approved ${fmtDate((j.approved_at||'').slice(0,10))}`,href:'#job/'+j.id,
+      subj:'How did we do? - A-Grade Gutters',msg:`Hi ${firstName(c)}, thanks for choosing A-Grade Gutters! If you're happy with your gutters, would you leave us a quick review? It really helps a small local business: ${SET.review_url}`})});
+  return out;
+}
+async function sendFU(i,how){
+  const f=followups()[i];if(!f)return;
+  if(how==='text'){if(!f.c.phone){toast('No phone number for this client',true);return}location.href=smsHref(f.c.phone,f.msg)}
+  if(how==='email'){if(!f.c.email){toast('No email for this client',true);return}location.href=mailHref(f.c.email,f.subj,f.msg)}
+  try{await upd(f.t,f.id,{[f.f]:new Date().toISOString()});setTimeout(route,400)}catch(e){toast(e.message,true)}
+}
+async function reqToClient(id){
+  const r=byId('requests',id);
+  try{
+    let c=S.clients.find(x=>(r.phone&&x.phone&&x.phone.replace(/\D/g,'')===r.phone.replace(/\D/g,''))||(r.email&&x.email&&x.email.toLowerCase()===r.email.toLowerCase()));
+    if(!c)c=await ins('clients',{name:r.name,phone:r.phone,email:r.email,address:r.address,notes:[r.service,r.preferred_date?'Wants '+fmtDate(r.preferred_date):'',r.message].filter(Boolean).join('. ')});
+    await upd('requests',id,{status:'quoted',client_id:c.id});DOC=null;location.hash='doc/new-estimate/'+c.id;
+  }catch(e){toast(e.message,true)}
+}
+async function reqStatus(id,st){try{await upd('requests',id,{status:st});route()}catch(e){toast(e.message,true)}}
+function pageFollowups(){
+  const req=S.requests.filter(r=>r.status!=='closed').sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
+  const fu=followups();
+  const approved=S.documents.filter(d=>d.kind==='estimate'&&d.status==='approved'&&!S.jobs.some(j=>j.document_id===d.id));
+  shell('followups',`<div class="row between"><h1>Follow-ups</h1><div class="row"><button class="btn ghost" onclick="copyText(bookLink())">Copy booking form link</button><a class="btn ghost" target="_blank" href="${bookLink()}">Open booking form</a></div></div>
+  <div class="card"><h3>Booking requests</h3>
+   <table><tr><th>When</th><th>Name</th><th>Contact</th><th>Address</th><th>Wants</th><th>Status</th><th></th></tr>
+   ${req.map(r=>`<tr><td>${fmtDate((r.created_at||'').slice(0,10))}</td><td><b>${esc(r.name)}</b>${r.message?`<div class="muted">${esc(r.message)}</div>`:''}</td><td>${r.phone?`<a href="tel:${esc(r.phone)}">${esc(r.phone)}</a><br>`:''}${esc(r.email||'')}</td><td>${esc(r.address||'')}</td><td>${esc(r.service||'')}${r.preferred_date?'<br><span class="muted">'+fmtDate(r.preferred_date)+'</span>':''}</td>
+    <td><span class="pill ${r.status==='new'?'sent':''}">${esc(r.status)}</span></td>
+    <td class="row">${r.client_id?`<a class="btn sm ghost" href="#doc/new-estimate/${r.client_id}">Estimate</a>`:`<button class="btn sm y" onclick="reqToClient('${r.id}')">Make estimate</button>`}${r.status==='new'?`<button class="btn sm ghost" onclick="reqStatus('${r.id}','contacted')">Contacted</button>`:''}<button class="btn sm ghost" onclick="reqStatus('${r.id}','closed')">Close</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">No open requests. Share the booking form link on the website, Google and Facebook.</td></tr>'}
+   </table></div>
+  ${approved.length?`<div class="card" style="border-color:var(--green)"><h3>Approved estimates to schedule</h3>${approved.map(d=>`<p><a href="#doc/${d.id}">Estimate #${d.number}</a> ${esc(clientName(d.client_id))} ${money(docTotals(d).total)}${d.approved_name?' · approved by '+esc(d.approved_name):''} <button class="btn sm y" onclick="newJob(null,'${d.id}')">Schedule job</button></p>`).join('')}</div>`:''}
+  <div class="card"><h3>Messages to send</h3>
+   <p class="muted">Tap Text or Email: your phone or mail app opens with the message written. It's marked done when you tap. Skip marks it done without sending.${SET.review_url?'':' Add your Google review link in Settings to get review requests here.'}</p>
+   <table><tr><th>Type</th><th>Who</th><th>Message</th><th></th></tr>
+   ${fu.map((f,i)=>`<tr><td><b>${f.kind}</b></td><td><a href="${f.href}">${f.what}</a></td><td class="muted" style="max-width:380px">${esc(f.msg)}</td>
+    <td class="row"><button class="btn sm y" onclick="sendFU(${i},'text')" ${f.c.phone?'':'disabled'}>Text</button><button class="btn sm ghost" onclick="sendFU(${i},'email')" ${f.c.email?'':'disabled'}>Email</button><button class="btn sm ghost" onclick="sendFU(${i},'skip')">Skip</button></td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing to send right now.</td></tr>'}
+   </table></div>
+  <div class="card"><h3>Recurring visits</h3>
+   ${S.jobs.filter(j=>j.repeat_months&&j.status!=='canceled'&&!j.next_job_id).sort((a,b)=>(a.scheduled_date||'').localeCompare(b.scheduled_date||'')).map(j=>`<p><a href="#job/${j.id}">${esc(clientName(j.client_id)||j.address)}</a>: next ${fmtDate(j.scheduled_date)||'not scheduled'} · every ${j.repeat_months} months</p>`).join('')||'<p class="muted">None yet. Set "Repeat visit" on a job (for example yearly gutter cleaning).</p>'}
+  </div>`);
+}
 
 /* ---------- STARTUP: setup, login ---------- */
 function setupScreen(err){
