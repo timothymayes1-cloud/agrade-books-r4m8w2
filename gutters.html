@@ -17,8 +17,8 @@ header h1{font-size:24px;margin:0;line-height:1}header h1 span{color:var(--yel)}
 .st b{color:var(--yel);font:800 20px "Barlow Condensed",sans-serif;margin-inline-end:4px}
 main{max-width:1100px;margin:0 auto;padding:12px}
 .card{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.ph{background:#0b1a2e;display:grid;place-items:center;height:min(62vh,640px)}
-.ph img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.ph{background:#0b1a2e;display:flex;align-items:center;justify-content:center;height:min(62vh,640px);overflow:hidden}
+.ph img{max-width:100%;max-height:min(62vh,640px);width:auto;height:auto;object-fit:contain;display:block}
 .ph .none{color:#d5dde7}
 .info{padding:12px 14px;display:grid;gap:4px}
 .addr{font-weight:700;font-size:18px}
@@ -47,7 +47,7 @@ main{max-width:1100px;margin:0 auto;padding:12px}
 .done{padding:40px 16px;text-align:center}
 table{border-collapse:collapse;font-size:14px;background:#fff;width:100%}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:start}
 details{margin-top:14px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
-@media(max-width:600px){.ph{height:52vh}.btn{font-size:21px}.st{margin:0}}
+@media(max-width:600px){.ph{height:52vh}.ph img{max-height:52vh}.btn{font-size:21px}.st{margin:0}}
 </style></head><body>
 <header><h1>A-GRADE <span>GUTTER CHECK</span></h1><div class="st" id="st"></div></header>
 <div id="login" hidden><h2 style="margin:0 0 10px">Sign in</h2><form id="lf"><label>Email<input id="le" type="email" autocomplete="username"></label><label>Password<input id="lp" type="password" autocomplete="current-password"></label><div class="msg" id="lm"></div><button class="btn">Sign in</button></form><p class="keys">Same login as A-Grade Books.</p></div>
