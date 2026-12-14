@@ -17,6 +17,7 @@ header a{color:#d5dde7;margin-inline-start:auto;font-weight:600}
 main{display:grid;grid-template-columns:380px minmax(0,1fr);height:calc(100vh - 58px)}
 aside{overflow-y:auto;border-inline-end:1px solid var(--line);background:#fff}
 #map{height:100%;background:#dfe7ef}
+.osm{filter:saturate(.35) brightness(1.04)}
 .box{padding:14px 16px;border-bottom:1px solid var(--line)}
 .box h2{font-size:20px;margin-bottom:8px}
 .lbl{color:var(--soft);font-size:13px}
@@ -115,7 +116,7 @@ function layout(){
   </aside><div id="mapwrap" style="position:relative"><div id="map"></div><div id="load">Loading houses…</div>
   <div class="leg">Score<span style="background:#C4261D"></span>80+<span style="background:#FFC629"></span>60–79<span style="background:#8fa3ba"></span>under 60</div></div></main>`;
   map=L.map('map',{preferCanvas:true}).setView([28.2,-80.7],10);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors',className:'osm'}).addTo(map);
   dots=L.layerGroup().addTo(map);
   map.on('moveend',drawDots);
   ['flood','size','value'].forEach(k=>$('#r_'+k).addEventListener('input',e=>{W[k]=+e.target.value;$('#w_'+k).textContent=W[k];saveW();redraw()}));
