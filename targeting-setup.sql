@@ -16,7 +16,7 @@ create table if not exists houses (
 );
 alter table houses enable row level security;
 drop policy if exists owners_all on houses;
-create policy owners_all on houses for all to authenticated using (is_owner()) with check (is_owner());
+create policy owners_all on houses for all to authenticated using ((select is_owner())) with check ((select is_owner()));
 
 -- One mailing.
 create table if not exists drops (
@@ -37,12 +37,34 @@ create table if not exists mailed (
 );
 alter table mailed enable row level security;
 drop policy if exists owners_all on mailed;
-create policy owners_all on mailed for all to authenticated using (is_owner()) with check (is_owner());
+create policy owners_all on mailed for all to authenticated using ((select is_owner())) with check ((select is_owner()));
 
 -- Fast load for the map: one compact text blob instead of 160,000 rows.
 create or replace function houses_compact() returns text
 language sql stable security invoker set search_path = public as $$
   select string_agg(concat_ws('|', parcel_id, round(lat::numeric,5), round(lon::numeric,5),
          round(flood::numeric,2), round(s_size::numeric,2), round(s_value::numeric,2), coalesce(gutters,'')), E'\n')
-  from houses where is_owner();
+  from houses where (select is_owner());
+$$;
+
+-- Neighborhood name for the ranked list (added 2026-12-14): subdivision from the legal description,
+-- with phase/unit/lot cut off. Big Palm Bay / Port St John plats keep their unit number.
+alter table houses add column if not exists area text;
+with a1 as (
+  select parcel_id, city, upper(coalesce(subdiv,'')) u,
+         regexp_replace(regexp_replace(upper(coalesce(subdiv,'')),'[^A-Z0-9 ]',' ','g'),'\s+',' ','g') c from houses),
+a2 as (select parcel_id, city, u, regexp_replace(c,'\m(PHASE|PH|UNIT|UNITS|SEC|SECTION|REPLAT|REPL|RESUB|ADDN|ADD|ADDITION|BLK|BLOCK|LOT|LOTS|PLAT|PART|PT|TRACT|TRAC|TR|NO|FIRST|SECOND|THIRD|FOURTH|FIFTH|AMENDED|AMD|REVISED|REV|P U D|PUD|SUBD|STAGE|PB|PG)\M.*$','') c from a1),
+a3 as (select parcel_id, city, u, trim(regexp_replace(regexp_replace(c,'[0-9]',' ','g'),'\s+',' ','g')) c from a2),
+a4 as (select parcel_id, city, u, regexp_replace(regexp_replace(c,'\s+(ONE|TWO|THREE|FOUR|FIVE|SIX|I|II|III|IV|V|VI|VII|A|B|C|O|ON|S|OF|AT|THE|PU|P)$',''),'\s+(ONE|TWO|THREE|FOUR|FIVE|SIX|I|II|III|IV|V|VI|VII|A|B|C|O|ON|S|OF|AT|THE|PU|P)$','') c from a3)
+update houses h set area = initcap(case
+    when a4.c in ('PORT MALABAR','PORT ST JOHN') and a4.u ~ 'UNIT [0-9]+' then a4.c || ' UNIT ' || substring(a4.u from 'UNIT ([0-9]+)')
+    when length(a4.c) < 3 then coalesce(h.city,'') || ' (other)'
+    else a4.c end)
+from a4 where a4.parcel_id = h.parcel_id;
+
+create or replace function houses_compact() returns text
+language sql stable security invoker set search_path = public as $$
+  select string_agg(concat_ws('|', parcel_id, round(lat::numeric,5), round(lon::numeric,5),
+         round(flood::numeric,2), round(s_size::numeric,2), round(s_value::numeric,2), coalesce(gutters,''), coalesce(area,'')), E'\n')
+  from houses where (select is_owner());
 $$;
