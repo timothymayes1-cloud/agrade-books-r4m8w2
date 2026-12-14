@@ -73,3 +73,7 @@ $$;
 -- Score = share of Brevard owner-lived homes that are smaller / cheaper (0 to 1). Re-run after loading new house records.
 with r as (select parcel_id, percent_rank() over (order by coalesce(sqft,0)) ps, percent_rank() over (order by coalesce(value,0)) pv from houses)
 update houses h set s_size = round(r.ps::numeric,3), s_value = round(r.pv::numeric,3) from r where r.parcel_id = h.parcel_id;
+
+-- Value score = value per sq ft (Tim, 2026-12-14), replacing total value above. Re-run after the block above.
+with r as (select parcel_id, percent_rank() over (order by case when coalesce(sqft,0)>0 then value::numeric/sqft else 0 end) pv from houses)
+update houses h set s_value = round(r.pv::numeric,3) from r where r.parcel_id = h.parcel_id;
