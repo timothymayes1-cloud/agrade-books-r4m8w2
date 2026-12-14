@@ -100,7 +100,7 @@ function layout(){
    <li>Owner lives there (homestead)</li><li>Single-family home</li><li>Not already a client or request</li>
    <li class="off" id="gutRule">No gutters on the front (gutter check, coming)</li></ul></div>
   <div class="box"><h2>Weights</h2>
-   ${[['flood','In a flood area'],['size','Home size'],['value','Home value $300K–$600K']].map(([k,l])=>`<div class="sl"><span>${l}</span><b id="w_${k}">${W[k]}</b><input type="range" min="0" max="100" step="5" id="r_${k}" value="${W[k]}" aria-label="${l} weight"></div>`).join('')}
+   ${[['flood','In a flood area'],['size','Home size (bigger scores more)'],['value','Home value (higher scores more)']].map(([k,l])=>`<div class="sl"><span>${l}</span><b id="w_${k}">${W[k]}</b><input type="range" min="0" max="100" step="5" id="r_${k}" value="${W[k]}" aria-label="${l} weight"></div>`).join('')}
    <button class="btn g" id="wreset" style="font-size:15px;min-height:36px">Reset to 50 / 25 / 25</button>
   </div>
   <div class="box"><h2>Map</h2>

@@ -68,3 +68,8 @@ language sql stable security invoker set search_path = public as $$
          round(flood::numeric,2), round(s_size::numeric,2), round(s_value::numeric,2), coalesce(gutters,''), coalesce(area,'')), E'\n')
   from houses where (select is_owner());
 $$;
+
+-- Size and value scores (Tim, 2026-12-14): bigger and pricier always score higher, no cap.
+-- Score = share of Brevard owner-lived homes that are smaller / cheaper (0 to 1). Re-run after loading new house records.
+with r as (select parcel_id, percent_rank() over (order by coalesce(sqft,0)) ps, percent_rank() over (order by coalesce(value,0)) pv from houses)
+update houses h set s_size = round(r.ps::numeric,3), s_value = round(r.pv::numeric,3) from r where r.parcel_id = h.parcel_id;
