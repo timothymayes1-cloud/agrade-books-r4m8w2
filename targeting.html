@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A-Grade Targeting</title>
+<link rel="icon" href="apple-touch-icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow+Condensed:wght@800&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--navy:#10243E;--yel:#FFC629;--red:#C4261D;--mist:#EEF1F5;--line:#C9D0D8;--soft:#5B6B80}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:15px/1.45 Barlow,Arial,sans-serif;color:var(--navy);background:#fff}
+h1,h2,h3,.btn,.big{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;text-transform:uppercase;margin:0}
+header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+.badge{width:38px;height:38px;border:3px solid var(--yel);border-radius:7px;background:var(--navy);color:var(--yel);display:grid;place-items:center;font:28px Graduate,serif}
+.wm{font:20px/1 Graduate,serif;color:#fff}.wm span{color:var(--yel)}
+header h1{font-size:24px;color:var(--yel);margin-inline-start:6px}
+header a{color:#d5dde7;margin-inline-start:auto;font-weight:600}
+main{display:grid;grid-template-columns:380px minmax(0,1fr);height:calc(100vh - 58px)}
+aside{overflow-y:auto;border-inline-end:1px solid var(--line);background:#fff}
+#map{height:100%;background:#dfe7ef}
+.box{padding:14px 16px;border-bottom:1px solid var(--line)}
+.box h2{font-size:20px;margin-bottom:8px}
+.lbl{color:var(--soft);font-size:13px}
+.must{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.must li::before{content:"✓";color:#1f7a3a;font-weight:700;margin-inline-end:8px}
+.must li.off{color:var(--soft)}.must li.off::before{content:"…";color:var(--soft)}
+.sl{display:grid;grid-template-columns:1fr 44px;gap:2px 10px;align-items:center;margin:6px 0}
+.sl b{text-align:end}.sl input{grid-column:1/-1;width:100%;accent-color:var(--navy);height:28px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.big{font-size:28px;line-height:1}
+.stats div{background:var(--mist);border-radius:5px;padding:8px 10px}
+label.f{display:block;font-size:13px;color:var(--soft);margin:6px 0}
+label.f input{display:block;width:100%;font:16px Barlow,Arial,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:5px;min-height:44px;color:var(--navy)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn{border:0;border-radius:5px;min-height:44px;padding:0 16px;font-size:18px;cursor:pointer;background:var(--navy);color:#fff}
+.btn.y{background:var(--yel);color:var(--navy)}.btn.g{background:var(--mist);color:var(--navy)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+.msg{font-weight:700;margin-top:8px;min-height:1em}.neg{color:var(--red)}
+.drop{border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:10px}
+.drop h3{font-size:18px}
+.drop .row{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.drop .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.drop .acts .btn{font-size:15px;min-height:38px;padding:0 10px}
+.roas{font:800 22px "Barlow Condensed",sans-serif}
+.bars{display:grid;gap:4px;font-size:13px}
+.bar{display:grid;grid-template-columns:90px minmax(0,1fr) 56px;gap:8px;align-items:center}
+.bar i{display:block;height:14px;background:var(--navy);border-radius:3px}
+details summary{cursor:pointer;font-weight:700;min-height:32px}
+.login{max-width:380px;margin:60px auto;padding:20px;border:1px solid var(--line);border-radius:8px}
+.leg{position:absolute;z-index:500;bottom:18px;left:12px;background:#fff;border-radius:6px;padding:8px 10px;font-size:13px;box-shadow:0 1px 4px #0003}
+.leg span{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin:0 4px 0 8px}
+.leaflet-popup-content{font:14px/1.4 Barlow,Arial,sans-serif;color:var(--navy)}
+#load{position:absolute;z-index:600;top:12px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:8px 14px;border-radius:6px;font-weight:700}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#mapwrap{height:65vh;order:-1}aside{border:0}}
+</style></head><body>
+<header><div class="badge">A</div><div class="wm">A-GRADE<span>GUTTERS</span></div><h1>Mailer targeting</h1><a href="./">Back to Books</a></header>
+<div id="root"><p style="padding:20px">Loading…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="config.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const money=n=>'$'+fmt(n);
+const LSW='agt_weights';
+const DEF={flood:50,size:25,value:25};
+let W;try{W=Object.assign({},DEF,JSON.parse(localStorage.getItem(LSW)||'{}'))}catch(e){W={...DEF}}
+let sb=null,H=[],drops=[],mailedAll=[],clientKeys=new Set(),map,heat,dots,minScore=60;
+const DEMO=location.hash==='#demo';
+
+// ---- address matching: "4110 Hog Valley Road, Mims" -> "4110 HOG VALLEY RD"
+const SUF={ROAD:'RD',STREET:'ST',AVENUE:'AVE',AV:'AVE',DRIVE:'DR',LANE:'LN',COURT:'CT',CIRCLE:'CIR',BOULEVARD:'BLVD',PLACE:'PL',TERRACE:'TER',PARKWAY:'PKWY',TRAIL:'TRL',HIGHWAY:'HWY',NORTHEAST:'NE',NORTHWEST:'NW',SOUTHEAST:'SE',SOUTHWEST:'SW',NORTH:'N',SOUTH:'S',EAST:'E',WEST:'W'};
+const akey=a=>{if(!a)return'';const t=String(a).split(',')[0].toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean).map(w=>SUF[w]||w);return t.length>=2&&/^\d/.test(t[0])?t.slice(0,3).join(' '):''};
+
+const score=h=>W.flood*h.f+W.size*h.s+W.value*h.v;
+const wsum=()=>W.flood+W.size+W.value||1;
+const pct=h=>score(h)/wsum()*100;
+
+function loginScreen(err){
+  $('#root').innerHTML=`<form class="login" id="lf"><h2>Sign in</h2>${err?`<p class="neg">${esc(err)}</p>`:''}
+  <label class="f">Email<input id="le" type="email" autocomplete="username" required></label>
+  <label class="f">Password<input id="lp" type="password" autocomplete="current-password" required></label>
+  <button class="btn y">Sign in</button><p class="lbl">Same login as Books.</p></form>`;
+  $('#lf').addEventListener('submit',async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword({email:$('#le').value.trim(),password:$('#lp').value});if(error)loginScreen(error.message);else start()});
+}
+
+function layout(){
+  $('#root').innerHTML=`<main><aside>
+  <div class="box"><h2>Must-haves</h2><ul class="must">
+   <li>Owner lives there (homestead)</li><li>Single-family home</li><li>Not already a client or request</li>
+   <li class="off" id="gutRule">No gutters on the front (gutter check, coming)</li></ul></div>
+  <div class="box"><h2>Weights</h2>
+   ${[['flood','In a flood area'],['size','Home size'],['value','Home value $300K–$600K']].map(([k,l])=>`<div class="sl"><span>${l}</span><b id="w_${k}">${W[k]}</b><input type="range" min="0" max="100" step="5" id="r_${k}" value="${W[k]}" aria-label="${l} weight"></div>`).join('')}
+   <button class="btn g" id="wreset" style="font-size:15px;min-height:36px">Reset to 50 / 25 / 25</button>
+  </div>
+  <div class="box"><h2>Heat map</h2>
+   <div class="sl"><span>Show houses scoring at least</span><b id="ms">${minScore}</b><input type="range" min="0" max="95" step="5" id="r_min" value="${minScore}" aria-label="Minimum score"></div>
+   <div class="stats"><div><div class="big" id="sTot">0</div><span class="lbl">houses in the list</span></div><div><div class="big" id="sMin">0</div><span class="lbl">at or above that score</span></div></div>
+  </div>
+  <div class="box"><h2>Build a drop</h2>
+   <p class="lbl" style="margin:0">80% of cards go to the top scores, 20% to a random mix to keep learning. Skips houses mailed in the last 60 days.</p>
+   <div class="two"><label class="f">Cards<input id="dN" type="number" min="50" step="50" value="1000"></label><label class="f">Cost per card<input id="dC" type="number" min="0" step="0.01" value="0.85"></label></div>
+   <div class="two"><label class="f">Name<input id="dName" value="Drop ${new Date().toLocaleDateString('en-US',{month:'short',year:'numeric'})}"></label><label class="f">Text keyword<input id="dKey" value="FLOOD"></label></div>
+   <div class="lbl" id="dEst"></div>
+   <button class="btn y" id="dBuild" style="margin-top:8px;width:100%">Build drop + download list</button><div class="msg" id="dMsg"></div>
+  </div>
+  <div class="box"><h2>Results</h2><div id="drops"><p class="lbl">No drops yet.</p></div></div>
+  <div class="box"><h2>What's working</h2><div id="learn"><p class="lbl">Shows once cards are mailed and replies come in.</p></div></div>
+  <div class="box"><details><summary>Load or refresh house records</summary>
+   <p class="lbl">Pick <b>houses.csv</b> (from the Drive folder). It replaces the scores for every house. Takes about 2 minutes.</p>
+   <input type="file" id="imp" accept=".csv"><div class="msg" id="impMsg"></div></details></div>
+  </aside><div id="mapwrap" style="position:relative"><div id="map"></div><div id="load">Loading houses…</div>
+  <div class="leg">Score<span style="background:#C4261D"></span>80+<span style="background:#FFC629"></span>60–79<span style="background:#8fa3ba"></span>under 60</div></div></main>`;
+  map=L.map('map',{preferCanvas:true}).setView([28.2,-80.7],10);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+  dots=L.layerGroup().addTo(map);
+  map.on('moveend',drawDots);
+  ['flood','size','value'].forEach(k=>$('#r_'+k).addEventListener('input',e=>{W[k]=+e.target.value;$('#w_'+k).textContent=W[k];saveW();redraw()}));
+  $('#wreset').addEventListener('click',()=>{W={...DEF};['flood','size','value'].forEach(k=>{$('#r_'+k).value=W[k];$('#w_'+k).textContent=W[k]});saveW();redraw()});
+  $('#r_min').addEventListener('input',e=>{minScore=+e.target.value;$('#ms').textContent=minScore;redraw()});
+  ['#dN','#dC'].forEach(s=>$(s).addEventListener('input',est));
+  $('#dBuild').addEventListener('click',buildDrop);
+  $('#imp').addEventListener('change',importCsv);
+  $('#drops').addEventListener('click',dropAction);
+  $('#drops').addEventListener('change',dropEdit);
+}
+const saveW=()=>{try{localStorage.setItem(LSW,JSON.stringify(W))}catch(e){}};
+let rt;function redraw(){clearTimeout(rt);rt=setTimeout(()=>{drawHeat();drawDots();stats();est()},120)}
+
+function stats(){$('#sTot').textContent=fmt(H.length);$('#sMin').textContent=fmt(H.filter(h=>pct(h)>=minScore).length)}
+function est(){const n=+$('#dN').value||0,c=+$('#dC').value||0;$('#dEst').textContent=`${fmt(n)} cards · ${money(n*c)} · about ${fmt(n*0.01)} leads at a 1% response`}
+function drawHeat(){
+  if(heat)map.removeLayer(heat);
+  const pts=[];for(const h of H){const p=pct(h);if(p>=minScore)pts.push([h.lat,h.lon,Math.min(1,(p-minScore+10)/(100-minScore+10))])}
+  heat=L.heatLayer(pts,{radius:14,blur:16,maxZoom:15,minOpacity:.25,gradient:{.3:'#8fa3ba',.6:'#FFC629',1:'#C4261D'}}).addTo(map);
+}
+function drawDots(){
+  dots.clearLayers();if(map.getZoom()<15)return;
+  const b=map.getBounds();let n=0;
+  for(const h of H){if(n>4000)break;if(!b.contains([h.lat,h.lon]))continue;const p=pct(h);n++;
+    L.circleMarker([h.lat,h.lon],{radius:5,weight:1,color:'#fff',fillOpacity:.9,fillColor:p>=80?'#C4261D':p>=60?'#FFC629':'#8fa3ba'}).on('click',e=>housePopup(h,e.latlng)).addTo(dots)}
+}
+async function housePopup(h,ll){
+  const pop=L.popup().setLatLng(ll).setContent('Loading…').openOn(map);
+  let d=h.full;if(!d){if(DEMO)d=h;else{const r=await sb.from('houses').select('*').eq('parcel_id',h.id).single();d=r.data||{}}h.full=d}
+  pop.setContent(`<b>${esc(d.addr)}</b>, ${esc(d.city)} ${esc(d.zip)}<br>${esc(d.owner)}<br>Score <b>${Math.round(pct(h))}</b> · flood ${Math.round(h.f*100)}% · size ${Math.round(h.s*100)}% · value ${Math.round(h.v*100)}%<br>${fmt(d.sqft||0)} sq ft · ${money(d.value||0)} · built ${esc(d.yr_built)}${d.near?`<br>Near: ${esc(d.near)}`:''}`);
+}
+
+// ---- data
+async function loadHouses(){
+  if(DEMO){H=(window.DEMO_HOUSES||[]).map(r=>({id:r.parcel_id,lat:+r.lat,lon:+r.lon,f:+r.flood,s:+r.s_size,v:+r.s_value,g:'',...r}));return}
+  const {data,error}=await sb.rpc('houses_compact');if(error)throw error;
+  H=(data||'').split('\n').filter(Boolean).map(l=>{const a=l.split('|');return{id:a[0],lat:+a[1],lon:+a[2],f:+a[3],s:+a[4],v:+a[5],g:a[6]}});
+}
+async function all(t,cols){if(DEMO)return[];let out=[],i=0;for(;;){const{data,error}=await sb.from(t).select(cols).range(i,i+999);if(error)throw error;out=out.concat(data);if(data.length<1000)return out;i+=1000}}
+async function loadRest(){
+  drops=DEMO?[]:(await all('drops','*')).filter(d=>!d.archived).sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  mailedAll=await all('mailed','drop_id,parcel_id,grp,score,responded,job,revenue');
+  const cl=await all('clients','id,address,created_at').catch(()=>[]),rq=await all('requests','address,created_at').catch(()=>[]);
+  clientKeys=new Set([...cl,...rq].map(x=>akey(x.address)).filter(Boolean));
+  window._cl=cl;window._rq=rq;
+}
+
+// ---- build a drop
+async function buildDrop(){
+  const N=Math.max(1,Math.round(+$('#dN').value||0)),cost=+$('#dC').value||0,msg=$('#dMsg');
+  if(!H.length){msg.textContent='No houses loaded yet.';return}
+  $('#dBuild').disabled=true;msg.textContent='Picking houses…';
+  try{
+    const recent=new Set(mailedAll.filter(m=>{const d=drops.find(x=>x.id===m.drop_id);return d&&Date.now()-new Date(d.mailed_on||d.created_at)<60*864e5}).map(m=>m.parcel_id));
+    const pool=H.filter(h=>!recent.has(h.id)&&h.g!=='has').map(h=>({h,p:pct(h)})).sort((a,b)=>b.p-a.p);
+    const nBest=Math.round(N*.8);
+    // take extra so address checks against clients can drop some
+    const fetchRows=async list=>{if(DEMO)return list.map(x=>x.h);let r=[];for(let i=0;i<list.length;i+=150){const{data,error}=await sb.from('houses').select('*').in('parcel_id',list.slice(i,i+150).map(x=>x.h.id));if(error)throw error;r=r.concat(data)}return r};
+    const okRow=d=>!clientKeys.has(akey(d.addr));
+    let bestC=pool.slice(0,Math.ceil(nBest*1.1));
+    let best=(await fetchRows(bestC)).filter(okRow).slice(0,nBest);
+    const taken=new Set(best.map(d=>d.parcel_id));
+    const rest=pool.filter(x=>!taken.has(x.h.id));
+    for(let i=rest.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[rest[i],rest[j]]=[rest[j],rest[i]]}
+    let test=(await fetchRows(rest.slice(0,Math.ceil((N-nBest)*1.1)))).filter(okRow).slice(0,N-best.length);
+    const sc=Object.fromEntries(pool.map(x=>[x.h.id,x.p]));
+    const rows=[...best.map(d=>({d,grp:'best'})),...test.map(d=>({d,grp:'test'}))];
+    const drop={name:$('#dName').value.trim()||'Drop',keyword:$('#dKey').value.trim().toUpperCase(),cost_per_card:cost,weights:W,n:rows.length,status:'draft'};
+    if(!DEMO){
+      const{data,error}=await sb.from('drops').insert(drop).select().single();if(error)throw error;drop.id=data.id;drop.created_at=data.created_at;
+      for(let i=0;i<rows.length;i+=500){const{error:e2}=await sb.from('mailed').insert(rows.slice(i,i+500).map(r=>({drop_id:drop.id,parcel_id:r.d.parcel_id,grp:r.grp,score:Math.round(sc[r.d.parcel_id]*10)/10})));if(e2)throw e2}
+    }
+    download(csvOf(rows,drop,sc),`${drop.name.replace(/[^\w -]/g,'')} mail list.csv`);
+    msg.textContent=`Built ${fmt(rows.length)} cards (${best.length} best, ${test.length} test). List downloaded.`;
+    await loadRest();renderDrops();
+  }catch(e){msg.innerHTML=`<span class="neg">${esc(e.message)}</span>`}
+  $('#dBuild').disabled=false;
+}
+const nameOf=o=>{const s=String(o||'').trim();if(!s||/\b(LLC|INC|TRUST|TR|CORP|ESTATE|LTD|BANK)\b/i.test(s))return'Current Resident';const w=s.split(/\s+/);return w.length>1?w.slice(1).join(' ')+' '+w[0]:s};
+const q=v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+function csvOf(rows,drop,sc){return['Name,Address,City,State,ZIP,Keyword,Group,Score,Parcel',...rows.map(({d,grp})=>[nameOf(d.owner),d.addr,d.city,'FL',d.zip,drop.keyword,grp,Math.round(sc[d.parcel_id]||0),d.parcel_id].map(q).join(','))].join('\n')}
+function download(text,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+
+// ---- results
+function dropStats(d){
+  const ms=mailedAll.filter(m=>m.drop_id===d.id),cost=(d.n||ms.length)*(+d.cost_per_card||0);
+  const auto={leads:ms.filter(m=>m.responded).length,jobs:ms.filter(m=>m.job).length,rev:ms.reduce((s,m)=>s+(+m.revenue||0),0)};
+  const leads=d.leads_manual??auto.leads,jobs=d.jobs_manual??auto.jobs,rev=d.revenue_manual??auto.rev;
+  return{ms,cost,leads,jobs,rev,auto,roas:cost?rev/cost:0};
+}
+function renderDrops(){
+  if(!drops.length){$('#drops').innerHTML='<p class="lbl">No drops yet.</p>';learn();return}
+  $('#drops').innerHTML=drops.map(d=>{const s=dropStats(d);return`<div class="drop" data-id="${esc(d.id)}">
+   <div class="row"><h3>${esc(d.name)}</h3><span class="roas">${s.rev?s.roas.toFixed(1)+'x':'—'}</span></div>
+   <div class="row"><span>${fmt(s.ms.length)} cards · ${money(s.cost)} · text ${esc(d.keyword)}</span><span>${d.mailed_on?'Mailed '+esc(d.mailed_on):'<b>Not mailed yet</b>'}</span></div>
+   <div class="row"><span>Leads <b>${s.leads}</b> · Jobs <b>${s.jobs}</b> · Revenue <b>${money(s.rev)}</b></span><span>${s.leads?money(s.cost/s.leads)+'/lead':''}</span></div>
+   <div class="lbl">Matched from Books automatically: ${s.auto.leads} leads, ${s.auto.jobs} jobs, ${money(s.auto.rev)}. Type numbers below to override (texts that never reached Books).</div>
+   <div class="two"><label class="f">Leads<input data-f="leads_manual" type="number" min="0" value="${d.leads_manual??''}"></label><label class="f">Jobs<input data-f="jobs_manual" type="number" min="0" value="${d.jobs_manual??''}"></label></div>
+   <label class="f">Revenue<input data-f="revenue_manual" type="number" min="0" step="1" value="${d.revenue_manual??''}"></label>
+   <div class="acts">${d.mailed_on?'':'<button class="btn y" data-a="mailed">Mark mailed today</button>'}<button class="btn g" data-a="csv">Download list</button><button class="btn g" data-a="match">Match replies</button></div></div>`}).join('');
+  learn();
+}
+async function dropAction(e){
+  const b=e.target.closest('button[data-a]');if(!b)return;const d=drops.find(x=>x.id===b.closest('.drop').dataset.id);if(!d)return;
+  if(b.dataset.a==='mailed'){const t=new Date(),ds=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;await sb.from('drops').update({mailed_on:ds,status:'mailed'}).eq('id',d.id);d.mailed_on=ds;renderDrops()}
+  if(b.dataset.a==='csv'){const ms=mailedAll.filter(m=>m.drop_id===d.id);let rows=[];for(let i=0;i<ms.length;i+=150){const{data}=await sb.from('houses').select('*').in('parcel_id',ms.slice(i,i+150).map(m=>m.parcel_id));rows=rows.concat(data||[])}
+    const g=Object.fromEntries(ms.map(m=>[m.parcel_id,m]));download(csvOf(rows.map(r=>({d:r,grp:g[r.parcel_id].grp})),d,Object.fromEntries(ms.map(m=>[m.parcel_id,m.score]))),`${d.name} mail list.csv`)}
+  if(b.dataset.a==='match'){b.disabled=true;b.textContent='Matching…';await matchReplies(d);b.disabled=false;b.textContent='Match replies'}
+}
+async function dropEdit(e){
+  const i=e.target.closest('input[data-f]');if(!i)return;const id=i.closest('.drop').dataset.id,v=i.value===''?null:+i.value;
+  await sb.from('drops').update({[i.dataset.f]:v}).eq('id',id);const d=drops.find(x=>x.id===id);d[i.dataset.f]=v;renderDrops();
+}
+// A reply = a Books client or booking request created after the mail date at a mailed address. Revenue = payments on invoices for that client or address.
+async function matchReplies(d){
+  if(!d.mailed_on){alert('Mark it mailed first.');return}
+  const ms=mailedAll.filter(m=>m.drop_id===d.id);let rows=[];
+  for(let i=0;i<ms.length;i+=150){const{data}=await sb.from('houses').select('parcel_id,addr').in('parcel_id',ms.slice(i,i+150).map(m=>m.parcel_id));rows=rows.concat(data||[])}
+  const byKey={};rows.forEach(r=>{const k=akey(r.addr);if(k)byKey[k]=r.parcel_id});
+  const after=x=>x.created_at>=d.mailed_on;
+  const resp=new Map();
+  [...window._cl,...window._rq].filter(after).forEach(x=>{const p=byKey[akey(x.address)];if(p)resp.set(p,x.id||null)});
+  const docs=await all('documents','id,kind,job_address,client_id,archived,status');
+  const pays=await all('payments','document_id,amount,archived');
+  const clientAddr=Object.fromEntries(window._cl.map(c=>[c.id,akey(c.address)]));
+  const rev={},job=new Set();
+  docs.filter(x=>x.kind==='invoice'&&!x.archived&&x.status!=='void').forEach(x=>{const p=byKey[akey(x.job_address)]||byKey[clientAddr[x.client_id]];if(!p||!resp.has(p))return;job.add(p);rev[p]=(rev[p]||0)+pays.filter(y=>y.document_id===x.id&&!y.archived).reduce((s,y)=>s+(+y.amount||0),0)});
+  for(const m of ms){const r=resp.has(m.parcel_id),j=job.has(m.parcel_id),v=rev[m.parcel_id]||null;
+    if(r!==m.responded||j!==m.job||(v||null)!==(m.revenue?+m.revenue:null)){await sb.from('mailed').update({responded:r,job:j,revenue:v}).eq('drop_id',d.id).eq('parcel_id',m.parcel_id);Object.assign(m,{responded:r,job:j,revenue:v})}}
+  renderDrops();
+}
+// ---- learning: reply rate by low/mid/high on each factor, and suggested weights once there are 20+ replies
+function learn(){
+  const byId=Object.fromEntries(H.map(h=>[h.id,h]));
+  const ms=mailedAll.filter(m=>{const d=drops.find(x=>x.id===m.drop_id);return d&&d.mailed_on&&byId[m.parcel_id]});
+  const r=ms.filter(m=>m.responded).length;
+  if(!ms.length){$('#learn').innerHTML='<p class="lbl">Shows once cards are mailed and replies come in.</p>';return}
+  const f=[['flood','f','Flood'],['size','s','Size'],['value','v','Value']];
+  let html=`<p class="lbl" style="margin-top:0">${fmt(ms.length)} cards mailed, ${r} replies (${(r/ms.length*100).toFixed(2)}%).</p>`;
+  const lift={};
+  for(const[k,c,l]of f){const b=[[0,.34,'Low'],[.34,.67,'Mid'],[.67,1.01,'High']].map(([a,z,n])=>{const g=ms.filter(m=>byId[m.parcel_id][c]>=a&&byId[m.parcel_id][c]<z);return{n,rate:g.length?g.filter(m=>m.responded).length/g.length:0,cnt:g.length}});
+    const mx=Math.max(...b.map(x=>x.rate),1e-9);lift[k]=Math.max(0,b[2].rate-b[0].rate);
+    html+=`<h3 style="font-size:16px;margin-top:8px">${l}</h3><div class="bars">${b.map(x=>`<div class="bar"><span>${x.n} (${fmt(x.cnt)})</span><i style="width:${x.rate/mx*100}%"></i><span>${(x.rate*100).toFixed(1)}%</span></div>`).join('')}</div>`}
+  const test=ms.filter(m=>m.grp==='test'),best=ms.filter(m=>m.grp==='best');
+  const rr=g=>g.length?(g.filter(m=>m.responded).length/g.length*100).toFixed(2)+'%':'—';
+  html+=`<p style="margin:10px 0 0">Best group: <b>${rr(best)}</b> · Test group: <b>${rr(test)}</b></p>`;
+  if(r>=20){const t=Object.values(lift).reduce((a,b)=>a+b,0);if(t>0){const s=Object.fromEntries(Object.entries(lift).map(([k,v])=>[k,Math.round(v/t*20)*5]));
+    html+=`<p style="margin-top:8px"><b>Suggested weights:</b> flood ${s.flood}, size ${s.size}, value ${s.value}</p><button class="btn y" id="useSug" style="font-size:15px;min-height:38px">Use these</button>`;
+    setTimeout(()=>{const u=$('#useSug');if(u)u.onclick=()=>{W={...s};['flood','size','value'].forEach(k=>{$('#r_'+k).value=W[k];$('#w_'+k).textContent=W[k]});saveW();redraw()}},0)}}
+  else html+=`<p class="lbl">Suggested weights appear after 20 replies.</p>`;
+  $('#learn').innerHTML=html;
+}
+// ---- import houses.csv
+function importCsv(e){
+  const f=e.target.files[0],m=$('#impMsg');if(!f)return;let buf=[],done=0,busy=Promise.resolve(),failed=null;
+  const num=['lat','lon','f_zip','f_pin','flood','s_size','s_value'],ints=['yr_built','sqft','value'];
+  const push=rows=>{busy=busy.then(async()=>{if(failed)return;const{error}=await sb.from('houses').upsert(rows,{onConflict:'parcel_id'});if(error){failed=error.message;m.innerHTML=`<span class="neg">${esc(failed)}</span>`;return}done+=rows.length;m.textContent=`Loaded ${fmt(done)} houses…`})};
+  Papa.parse(f,{header:true,skipEmptyLines:true,chunkSize:1<<20,
+    chunk:(res,parser)=>{parser.pause();res.data.forEach(r=>{num.forEach(k=>r[k]=r[k]===''?null:+r[k]);ints.forEach(k=>r[k]=r[k]===''?null:parseInt(r[k]));r.updated_at=new Date().toISOString();buf.push(r)});
+      const go=[];while(buf.length>=1000)go.push(buf.splice(0,1000));go.forEach(push);busy.then(()=>parser.resume())},
+    complete:()=>{if(buf.length)push(buf.splice(0));busy.then(async()=>{if(failed)return;m.textContent=`Done: ${fmt(done)} houses loaded. Reloading the map…`;await loadHouses();redraw();m.textContent=`Done: ${fmt(done)} houses loaded.`})}});
+}
+
+async function start(){
+  if(!DEMO){
+    const cfg=window.AGB_CONFIG;if(!cfg||!window.supabase){$('#root').innerHTML='<p style="padding:20px">Could not connect. Check the internet connection.</p>';return}
+    sb=sb||window.supabase.createClient(cfg.url,cfg.key);
+    const{data}=await sb.auth.getSession();if(!data.session){loginScreen();return}
+  }
+  layout();est();
+  try{await loadHouses();await loadRest()}catch(e){$('#load').textContent='Could not load: '+e.message+'. Run targeting-setup.sql, then load houses.csv below.';return}
+  $('#load').remove();if(!H.length){const d=document.createElement('div');d.id='load';d.textContent='No houses yet: open "Load or refresh house records" at the bottom left.';$('#mapwrap').appendChild(d)}
+  stats();drawHeat();renderDrops();
+}
+start();
+}
+</script></body></html>
